@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "930493540458",
+    "project_id": "vybe-ai-e35b6",
+    "storage_bucket": "vybe-ai-e35b6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:930493540458:android:f086ba76f6cbba41fe4213",
+        "android_client_info": {
+          "package_name": "com.vybeai.chat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAkOUMp_9wFF4EKjaAi5MsVw40JVdAYvsM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
