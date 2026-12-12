@@ -1,7 +1,7 @@
 package com.vybeai.chat
+import androidx.activity.ComponentActivity
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -18,6 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.Firebase
+import com.google.firebase.initialize
+import com.google.firebase.appcheck.appCheck
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
+import kotlinx.coroutines.launch
 
 private val Background = Color(0xFF10101B)
 private val Purple = Color(0xFF8855FF)
@@ -31,6 +38,12 @@ data class ChatMessage(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        Firebase.initialize(context = this)
+        Firebase.appCheck.installAppCheckProviderFactory(
+                DebugAppCheckProviderFactory.getInstance()
+            )
+
         setContent {
             VybeAIApp()
         }
@@ -40,8 +53,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun VybeAIApp() {
     var input by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+
     val messages = remember {
         mutableStateListOf<ChatMessage>()
+    }
+
+    val scope = rememberCoroutineScope()
+
+    val chat = remember {
+        Firebase.ai(
+            backend = GenerativeBackend.googleAI()
+        ).generativeModel("gemini-3.8-flash").startChat()
     }
 
     MaterialTheme(
@@ -76,7 +99,10 @@ fun VybeAIApp() {
                     }
 
                     IconButton(
-                        onClick = { messages.clear() }
+                        onClick = {
+                            messages.clear()
+                            input = ""
+                        }
                     ) {
                         Icon(
                             Icons.Default.Add,
@@ -100,6 +126,7 @@ fun VybeAIApp() {
                         value = input,
                         onValueChange = { input = it },
                         modifier = Modifier.weight(1f),
+                        enabled = !loading,
                         placeholder = {
                             Text("Ask VYBE anything...")
                         },
@@ -115,19 +142,38 @@ fun VybeAIApp() {
                     Spacer(Modifier.width(8.dp))
 
                     IconButton(
+                        enabled = input.isNotBlank() && !loading,
                         onClick = {
                             val question = input.trim()
+
                             if (question.isNotEmpty()) {
-                                messages.add(
-                                    ChatMessage(question, true)
-                                )
-                                messages.add(
-                                    ChatMessage(
-                                        "I'm getting ready to answer with VYBE AI. My AI engine will be connected in the next step.",
-                                        false
-                                    )
-                                )
+                                messages.add(ChatMessage(question, true))
                                 input = ""
+                                loading = true
+
+                                scope.launch {
+                                    try {
+                                        val response =
+                                            chat.sendMessage(question)
+
+                                        messages.add(
+                                            ChatMessage(
+                                                response.text
+                                                    ?: "I couldn't generate a response. Please try again.",
+                                                false
+                                            )
+                                        )
+                                    } catch (e: Exception) {
+                                        messages.add(
+                                            ChatMessage(
+                                                "Sorry, I couldn't connect. Please check your internet and Firebase setup. ${e.localizedMessage ?: ""}",
+                                                false
+                                            )
+                                        )
+                                    } finally {
+                                        loading = false
+                                    }
+                                }
                             }
                         }
                     ) {
@@ -201,6 +247,15 @@ fun VybeAIApp() {
                                         modifier = Modifier.padding(14.dp)
                                     )
                                 }
+                            }
+                        }
+
+                        if (loading) {
+                            item {
+                                CircularProgressIndicator(
+                                    color = Purple,
+                                    modifier = Modifier.size(24.dp)
+                                )
                             }
                         }
                     }
