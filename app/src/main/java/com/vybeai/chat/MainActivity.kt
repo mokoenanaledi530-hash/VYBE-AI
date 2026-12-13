@@ -1,13 +1,14 @@
-package com.vybeai.chat
-import androidx.activity.ComponentActivity
-
 import android.os.Bundle
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Send
@@ -16,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.Firebase
@@ -29,6 +32,7 @@ import kotlinx.coroutines.launch
 private val Background = Color(0xFF10101B)
 private val Purple = Color(0xFF8855FF)
 private val TextWhite = Color(0xFFF5F3FF)
+private val AssistantBubble = Color(0xFF252538)
 
 data class ChatMessage(
     val text: String,
@@ -40,9 +44,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         Firebase.initialize(context = this)
+
         Firebase.appCheck.installAppCheckProviderFactory(
-                DebugAppCheckProviderFactory.getInstance()
-            )
+            DebugAppCheckProviderFactory.getInstance()
+        )
 
         setContent {
             VybeAIApp()
@@ -60,37 +65,86 @@ fun VybeAIApp() {
     }
 
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
-    val chat = remember {
+    val model = remember {
         Firebase.ai(
             backend = GenerativeBackend.googleAI()
-        ).generativeModel("gemini-3.8-flash").startChat()
+        ).generativeModel("gemini-3.8-flash")
+    }
+
+    var chat by remember {
+        mutableStateOf(model.startChat())
+    }
+
+    fun sendMessage() {
+        val question = input.trim()
+
+        if (question.isEmpty() || loading) return
+
+        messages.add(ChatMessage(question, true))
+        input = ""
+        loading = true
+
+        scope.launch {
+            try {
+                val response = chat.sendMessage(question)
+
+                messages.add(
+                    ChatMessage(
+                        response.text
+                            ?: "I couldn't generate a response. Please try again.",
+                        false
+                    )
+                )
+            } catch (e: Exception) {
+                messages.add(
+                    ChatMessage(
+                        "Sorry, something went wrong. Please try again.\n${e.localizedMessage ?: ""}",
+                        false
+                    )
+                )
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(messages.size, loading) {
+        val lastIndex = messages.size - 1 + if (loading) 1 else 0
+        if (lastIndex >= 0) {
+            listState.animateScrollToItem(lastIndex)
+        }
     }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Purple,
             background = Background,
-            surface = Color(0xFF191927)
+            surface = AssistantBubble
         )
     ) {
         Scaffold(
             containerColor = Background,
+
             topBar = {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(Color(0xFF191927))
-                        .padding(18.dp),
+                        .statusBarsPadding()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
                         Text(
-                            "VYBE AI",
+                            "✦ VYBE AI",
                             color = Purple,
-                            fontSize = 25.sp
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold
                         )
+
                         Text(
                             "Your intelligent assistant",
                             color = Color.LightGray,
@@ -99,9 +153,11 @@ fun VybeAIApp() {
                     }
 
                     IconButton(
+                        enabled = !loading,
                         onClick = {
                             messages.clear()
                             input = ""
+                            chat = model.startChat()
                         }
                     ) {
                         Icon(
@@ -112,6 +168,7 @@ fun VybeAIApp() {
                     }
                 }
             },
+
             bottomBar = {
                 Row(
                     modifier = Modifier
@@ -119,7 +176,7 @@ fun VybeAIApp() {
                         .background(Color(0xFF191927))
                         .navigationBarsPadding()
                         .imePadding()
-                        .padding(12.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextField(
@@ -128,14 +185,27 @@ fun VybeAIApp() {
                         modifier = Modifier.weight(1f),
                         enabled = !loading,
                         placeholder = {
-                            Text("Ask VYBE anything...")
+                            Text(
+                                "Message VYBE AI...",
+                                color = Color.Gray
+                            )
                         },
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(25.dp),
+                        maxLines = 5,
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = ImeAction.Send
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onSend = { sendMessage() }
+                        ),
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color(0xFF29293B),
                             unfocusedContainerColor = Color(0xFF29293B),
                             focusedTextColor = TextWhite,
-                            unfocusedTextColor = TextWhite
+                            unfocusedTextColor = TextWhite,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            cursorColor = Purple
                         )
                     )
 
@@ -143,118 +213,134 @@ fun VybeAIApp() {
 
                     IconButton(
                         enabled = input.isNotBlank() && !loading,
-                        onClick = {
-                            val question = input.trim()
-
-                            if (question.isNotEmpty()) {
-                                messages.add(ChatMessage(question, true))
-                                input = ""
-                                loading = true
-
-                                scope.launch {
-                                    try {
-                                        val response =
-                                            chat.sendMessage(question)
-
-                                        messages.add(
-                                            ChatMessage(
-                                                response.text
-                                                    ?: "I couldn't generate a response. Please try again.",
-                                                false
-                                            )
-                                        )
-                                    } catch (e: Exception) {
-                                        messages.add(
-                                            ChatMessage(
-                                                "Sorry, I couldn't connect. Please check your internet and Firebase setup. ${e.localizedMessage ?: ""}",
-                                                false
-                                            )
-                                        )
-                                    } finally {
-                                        loading = false
-                                    }
-                                }
-                            }
-                        }
+                        onClick = { sendMessage() },
+                        modifier = Modifier
+                            .size(50.dp)
+                            .background(
+                                Purple,
+                                RoundedCornerShape(50)
+                            )
                     ) {
                         Icon(
                             Icons.Default.Send,
-                            contentDescription = "Send",
-                            tint = Purple
+                            contentDescription = "Send message",
+                            tint = Color.White
                         )
                     }
                 }
             }
         ) { padding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) {
-                if (messages.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
+
+            if (messages.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(24.dp)
                     ) {
+                        Text(
+                            "✦",
+                            color = Purple,
+                            fontSize = 65.sp
+                        )
+
+                        Spacer(Modifier.height(12.dp))
+
+                        Text(
+                            "Hello, welcome to VYBE AI",
+                            color = TextWhite,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Text(
+                            "Your ideas start here.",
+                            color = Color.LightGray,
+                            fontSize = 15.sp
+                        )
+
+                        Spacer(Modifier.height(25.dp))
+
+                        Text(
+                            "Ask me anything. I'm ready to help.",
+                            color = Purple,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(horizontal = 14.dp),
+                    contentPadding = PaddingValues(
+                        top = 18.dp,
+                        bottom = 18.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(messages) { message ->
+
                         Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = if (message.isUser)
+                                Alignment.End
+                            else Alignment.Start
                         ) {
                             Text(
-                                "✦",
-                                color = Purple,
-                                fontSize = 58.sp
+                                if (message.isUser) "YOU" else "✦ VYBE AI",
+                                color = if (message.isUser)
+                                    Purple
+                                else Color.LightGray,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(
+                                    horizontal = 8.dp,
+                                    vertical = 4.dp
+                                )
                             )
-                            Text(
-                                "Hello, welcome to VYBE AI",
-                                color = TextWhite,
-                                fontSize = 22.sp
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "What would you like to explore today?",
-                                color = Color.LightGray,
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        items(messages) { message ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement =
-                                    if (message.isUser)
-                                        Arrangement.End
-                                    else Arrangement.Start
+
+                            Surface(
+                                color = if (message.isUser)
+                                    Purple
+                                else AssistantBubble,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.widthIn(max = 310.dp)
                             ) {
-                                Surface(
-                                    color = if (message.isUser)
-                                        Purple
-                                    else Color(0xFF252538),
-                                    shape = RoundedCornerShape(18.dp)
-                                ) {
-                                    Text(
-                                        message.text,
-                                        color = TextWhite,
-                                        modifier = Modifier.padding(14.dp)
-                                    )
-                                }
+                                Text(
+                                    text = message.text,
+                                    color = TextWhite,
+                                    fontSize = 15.sp,
+                                    modifier = Modifier.padding(14.dp)
+                                )
                             }
                         }
+                    }
 
-                        if (loading) {
-                            item {
+                    if (loading) {
+                        item {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 CircularProgressIndicator(
                                     color = Purple,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp
+                                )
+
+                                Text(
+                                    "VYBE AI is thinking...",
+                                    color = Color.LightGray,
+                                    fontSize = 13.sp
                                 )
                             }
                         }
