@@ -32,7 +32,6 @@ import com.google.firebase.appcheck.appCheck
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -129,9 +128,7 @@ class MainActivity : ComponentActivity() {
 
         Firebase.initialize(context = this)
 
-        Firebase.appCheck.installAppCheckProviderFactory(
-            DebugAppCheckProviderFactory.getInstance()
-        )
+        installAppCheck()
 
         setContent {
             VybeAIApp()
@@ -564,7 +561,7 @@ fun VybeAIApp() {
                                     )
 
                                     Text(
-                                        "\${conversation.messages.size} messages",
+                                        "${conversation.messages.size} messages",
                                         color = Color.LightGray,
                                         fontSize = 11.sp
                                     )

@@ -1,16 +1,19 @@
-name: Build VYBE AI APK
+name: Build VYBE AI
 
 on:
   push:
     branches: [main, feature/chat-history]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout project
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up Java
@@ -21,19 +24,20 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools'
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Build debug APK
+      - name: Build and test
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew testDebugUnitTest assembleDebug assembleRelease bundleRelease
 
-      - name: Upload APK
+      - name: Upload Android builds
         uses: actions/upload-artifact@v4
         with:
-          name: VYBE-AI-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: VYBE-AI-builds
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
